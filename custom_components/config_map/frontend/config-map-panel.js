@@ -23,6 +23,21 @@ const HELPER_DOMAINS = new Set([
 // jamais les items définis directement en YAML — voir _loadEditorValue).
 const REST_EDIT_DOMAINS = new Set(["automation", "script", "scene"]);
 
+// Les rejets HA (WS ou REST) ne sont pas toujours des Error avec .message (souvent de
+// simples objets {code, message}, parfois autre chose selon l'état de la connexion) —
+// String(err) sur un objet donne "[object Object]", donc on tente plusieurs formes avant.
+function errMsg(err) {
+  if (!err) return "Unknown error";
+  if (typeof err === "string") return err;
+  if (err.message) return err.message;
+  if (err.error && err.error.message) return err.error.message;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return String(err);
+  }
+}
+
 class ConfigMapPanel extends HTMLElement {
   constructor() {
     super();
@@ -161,7 +176,7 @@ class ConfigMapPanel extends HTMLElement {
       this._catalog = items;
       this._error = null;
     } catch (err) {
-      this._error = "Loading error: " + (err && err.message ? err.message : String(err));
+      this._error = "Loading error: " + errMsg(err);
     }
     this._loading = false;
     this._render();
@@ -175,25 +190,36 @@ class ConfigMapPanel extends HTMLElement {
     }
     this._expanded.add(entityId);
     this._render();
+    this._loadRowDetails(entityId, itemType);
+  }
 
-    if (!this._relatedCache.has(entityId)) {
+  // Une entrée en cache marquée __error n'est pas considérée comme "déjà chargée" —
+  // ça permet de réessayer (repli/dépli de la ligne, ou lien "Retry") sans devoir
+  // recharger toute la page (ex. bug de délai de connexion au tout premier chargement).
+  _loadRowDetails(entityId, itemType) {
+    const cachedRelated = this._relatedCache.get(entityId);
+    if (!cachedRelated || cachedRelated.__error) {
       this._relatedCache.set(entityId, "loading");
       this._hass.connection
         .sendMessagePromise({ type: "search/related", item_type: itemType, item_id: entityId })
         .then((result) => this._relatedCache.set(entityId, result))
-        .catch((err) =>
-          this._relatedCache.set(entityId, {
-            __error: err && err.message ? err.message : String(err),
-          })
-        )
+        .catch((err) => this._relatedCache.set(entityId, { __error: errMsg(err) }))
         .finally(() => this._render());
     }
 
     const it = (this._catalog || []).find((x) => x.entity_id === entityId);
-    if (it && it.edit_kind && !this._editorCache.has(entityId)) {
+    const cachedEditor = this._editorCache.get(entityId);
+    if (it && it.edit_kind && (!cachedEditor || cachedEditor.__error)) {
       this._editorCache.set(entityId, "loading");
       this._loadEditorValue(it).finally(() => this._render());
     }
+  }
+
+  _retry(entityId, itemType) {
+    if (this._relatedCache.get(entityId)?.__error) this._relatedCache.delete(entityId);
+    if (this._editorCache.get(entityId)?.__error) this._editorCache.delete(entityId);
+    this._loadRowDetails(entityId, itemType);
+    this._render();
   }
 
   // Vérifie l'existence réelle en storage HA avant d'offrir un éditeur — un GET/list
@@ -220,7 +246,7 @@ class ConfigMapPanel extends HTMLElement {
         else this._editorCache.set(entityId, { __notfound: true });
       }
     } catch (err) {
-      const msg = err && err.message ? err.message : String(err);
+      const msg = errMsg(err);
       if (/404|not.?found/i.test(msg)) {
         this._editorCache.set(entityId, { __notfound: true });
       } else {
@@ -239,7 +265,7 @@ class ConfigMapPanel extends HTMLElement {
       return '<div class="editor-notfound">Not editable here — likely defined in YAML/package, not in UI storage.</div>';
     }
     if (cached.__error) {
-      return `<div class="editor-error">Error: ${this._esc(cached.__error)}</div>`;
+      return `<div class="editor-error">Error: ${this._esc(cached.__error)} — <span class="retry-link" data-retry="${this._esc(it.entity_id)}" data-retry-item-type="${this._esc(it.search_item_type)}">Retry</span></div>`;
     }
     const jsonText =
       cached.draft !== undefined ? cached.draft : JSON.stringify(cached.value, null, 2);
@@ -292,18 +318,18 @@ class ConfigMapPanel extends HTMLElement {
       cached.draft = undefined;
       cached.status = "Saved.";
     } catch (err) {
-      cached.status = "Save error: " + (err && err.message ? err.message : String(err));
+      cached.status = "Save error: " + errMsg(err);
     }
     this._render();
   }
 
-  _renderRelated(entityId) {
+  _renderRelated(entityId, itemType) {
     const rel = this._relatedCache.get(entityId);
     if (rel === "loading" || rel === undefined) {
       return '<div class="related-loading">Loading…</div>';
     }
     if (rel && rel.__error) {
-      return `<div class="related-error">Error: ${this._esc(rel.__error)}</div>`;
+      return `<div class="related-error">Error: ${this._esc(rel.__error)} — <span class="retry-link" data-retry="${this._esc(entityId)}" data-retry-item-type="${this._esc(itemType)}">Retry</span></div>`;
     }
     const keys = Object.keys(rel || {});
     if (!keys.length) {
@@ -348,7 +374,7 @@ class ConfigMapPanel extends HTMLElement {
           ${it.disabled ? '<span class="badge disabled">disabled</span>' : ""}
           <span class="badge source-${it.source}">${it.source === "yaml" ? "YAML" : "UI"}</span>
         </div>
-        ${expanded ? `<div class="related">${this._renderRelated(it.entity_id)}${this._renderEditor(it)}</div>` : ""}
+        ${expanded ? `<div class="related">${this._renderRelated(it.entity_id, it.search_item_type)}${this._renderEditor(it)}</div>` : ""}
       </div>`;
   }
 
@@ -360,7 +386,7 @@ class ConfigMapPanel extends HTMLElement {
     if (this._loading && !this._catalog) {
       bodyHtml = '<p class="status">Loading catalog…</p>';
     } else if (this._error) {
-      bodyHtml = `<p class="status error">${this._esc(this._error)}</p>`;
+      bodyHtml = `<p class="status error">${this._esc(this._error)} — <span class="retry-link" data-retry-catalog="1">Retry</span></p>`;
     } else {
       const items = (this._catalog || []).filter((it) => {
         if (!filter) return true;
@@ -439,6 +465,16 @@ class ConfigMapPanel extends HTMLElement {
         this._saveEditor(el.dataset.editSave);
       });
     });
+    this.shadowRoot.querySelectorAll("[data-retry]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._retry(el.dataset.retry, el.dataset.retryItemType);
+      });
+    });
+    const retryCatalog = this.shadowRoot.querySelector("[data-retry-catalog]");
+    if (retryCatalog) {
+      retryCatalog.addEventListener("click", () => this._loadCatalog());
+    }
   }
 
   _styles() {
@@ -482,6 +518,7 @@ class ConfigMapPanel extends HTMLElement {
       .editor-status { font-size: 12px; color: var(--secondary-text-color, #888); }
       .editor-loading, .editor-notfound, .editor-error { font-size: 13px; color: var(--secondary-text-color, #888); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--divider-color, #ddd); }
       .editor-error { color: var(--error-color, #c00); }
+      .retry-link { color: var(--primary-color, #03a9f4); cursor: pointer; text-decoration: underline; }
     `;
   }
 }
