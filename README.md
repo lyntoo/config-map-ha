@@ -1,3 +1,5 @@
+<img width="1872" height="894" alt="Screenshot from 2026-08-26 20-48-14" src="https://github.com/user-attachments/assets/9d2c5564-dbc5-49a0-ad3c-767467b7634e" />
+<img width="1872" height="904" alt="Screenshot from 2026-08-26 20-48-44" src="https://github.com/user-attachments/assets/5c072cbd-a98d-4e0d-b6a7-fed28737742c" />
 # Config Map for Home Assistant
 
 A custom Home Assistant integration that gives you a single unified panel listing every automation, script, scene, helper, and template entity — with their real associations (what calls what) pulled straight from Home Assistant's own `search/related` API, and safe in-panel editing for anything stored via the HA UI.
