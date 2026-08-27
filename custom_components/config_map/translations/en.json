@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Config Map",
+        "description": "Add the Config Map panel — a unified view of automations, scripts, helpers and template entities with their associations."
+      }
+    },
+    "abort": {
+      "already_configured": "Config Map is already configured."
+    }
+  }
+}
