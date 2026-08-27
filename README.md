@@ -47,17 +47,12 @@ Automations, scripts, and helpers in Home Assistant live in separate menus (Sett
 
 ## Setup
 
-Config Map has nothing to configure — no accounts, no credentials, no options.
+Config Map has nothing to configure — no accounts, no credentials, no options. After installing (HACS or manual) and restarting:
 
-- **Automatic (recommended):** add one line to `configuration.yaml`:
-  ```yaml
-  config_map:
-  ```
-  Restart, and the panel configures itself and appears in the sidebar — no further steps.
+1. Go to **Settings → Devices & services → Add Integration**
+2. Search for **Config Map** and confirm
 
-- **Manual:** skip the YAML line and instead go to **Settings → Devices & services → Add Integration**, search for **Config Map**, and confirm.
-
-Either path only ever creates a single instance.
+The panel appears in the sidebar immediately — this is a config-flow-only integration, no YAML setup needed or supported (matching the direction Home Assistant itself has been moving for years). Only a single instance can ever be created.
 
 ---
 

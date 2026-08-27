@@ -20,8 +20,3 @@ class ConfigMapConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title="Config Map", data={})
 
         return self.async_show_form(step_id="user")
-
-    async def async_step_import(self, import_data: dict | None = None) -> ConfigFlowResult:
-        """Auto-provisionnement au démarrage de HA — aucune saisie utilisateur nécessaire."""
-        self._async_abort_entries_match({})
-        return self.async_create_entry(title="Config Map", data={})

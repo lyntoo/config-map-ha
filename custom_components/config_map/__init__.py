@@ -7,12 +7,10 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.typing import ConfigType
 
 from .const import (
-    DOMAIN,
     PANEL_ICON,
     PANEL_TITLE,
     PANEL_URL_PATH,
@@ -27,18 +25,6 @@ PANEL_JS_PATH = FRONTEND_PATH / "config-map-panel.js"
 def _panel_js_version() -> str:
     """Hash du JS du panneau — cache-busting automatique du module_url à chaque déploiement."""
     return hashlib.md5(PANEL_JS_PATH.read_bytes()).hexdigest()[:8]
-
-
-async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Auto-provisionne l'entrée de configuration au démarrage — zéro configuration requise,
-    donc pas d'étape manuelle "Ajouter une intégration" nécessaire après un clone/déploiement."""
-    if not hass.config_entries.async_entries(DOMAIN):
-        hass.async_create_task(
-            hass.config_entries.flow.async_init(
-                DOMAIN, context={"source": SOURCE_IMPORT}, data={}
-            )
-        )
-    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
